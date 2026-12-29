@@ -71,6 +71,8 @@ node scripts/update-pages-data.mjs --offline
 python3 -m http.server 3010 --directory mirror-site
 ```
 
+现有发布流程在获得运行机会后检出最新的 `main`。仅定时刷新和手动刷新会写入三份数据。若构建期间已有更新，跳过过期结果并保留提示。推送只允许快进，发布前再次核对远端版本。网络、权限、审计或其他写入错误仍然会使运行失败。需要重新采集时在最新 `main` 上启动现有工作流，避免重新运行旧版本。
+
 运行 `node scripts/update-pages-data.mjs` 会联网并改写三份 JSON。只在受控更新或隔离副本中使用。`scripts/recover-price-history.mjs` 是 Q1 初次恢复旧历史的工具，不用于新台账或日常同步。
 
 评估策略关注扣费收益、25%仓位持有基线、回撤、交易数和未来新增记录。当前历史短且稀疏，不能据此选出可靠最优参数或开展日内高频交易。确定具体交易品种、手续费、账户授权和风险额度后才讨论真实执行。

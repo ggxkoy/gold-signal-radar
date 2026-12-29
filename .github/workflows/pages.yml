@@ -18,12 +18,20 @@ concurrency:
 
 jobs:
   build:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    outputs:
+      revision: ${{ steps.save.outputs.revision }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      # An update may sit in the queue after the event's SHA is superseded.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/heads/main
+          persist-credentials: true
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22'
+          package-manager-cache: false
       - name: Check quantitative engine
         run: |
           node --test tests/*.test.mjs
@@ -31,25 +39,37 @@ jobs:
       - name: Refresh market, news, and prediction ledger
         if: github.event_name != 'push'
         run: node scripts/update-pages-data.mjs
-      - name: Save refreshed ledger
-        if: github.event_name != 'push'
-        run: |
-          git config user.name "gold-signal-bot"
-          git config user.email "actions@users.noreply.github.com"
-          git add mirror-site/data.json mirror-site/history.json mirror-site/quant-state.json
-          git diff --cached --quiet || git commit -m "data: refresh gold signals"
-          git push
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
+      - name: Check main and save the refreshed ledger
+        id: save
+        run: bash scripts/publish-ledger.sh
+      - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
+        if: steps.save.outputs.revision != ''
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        if: steps.save.outputs.revision != ''
         with:
           path: mirror-site
   deploy:
+    if: needs.build.outputs.revision != ''
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     runs-on: ubuntu-latest
     needs: build
     steps:
+      - name: Verify the uploaded revision is still current
+        id: latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REVISION: ${{ needs.build.outputs.revision }}
+        run: |
+          latest=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')
+          test -n "$latest"
+          if [ "$latest" = "$REVISION" ]; then
+            echo 'current=yes' >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::Newer main revision detected. Skipping the obsolete Pages artifact."
+          fi
       - name: Deploy to GitHub Pages
         id: deployment
-        uses: actions/deploy-pages@v4
+        if: steps.latest.outputs.current == 'yes'
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
