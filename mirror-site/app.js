@@ -17,7 +17,7 @@ import {
   renderDaily,
   tickDaily,
   bindBankInputs,
-} from './daily-view.mjs';
+} from './daily-view.mjs?v=q2.2';
 import { fetchMarket, newer, validFX } from './market.mjs';
 
 const $ = (id) => document.getElementById(id);
@@ -356,6 +356,25 @@ function newsView() {
     `过去24小时去重后 ${snapshot.items.length} 条有效新闻，来自 ${snapshot.sources} 个来源。`,
   );
   text('dataTime', `后台采集 ${time(Date.parse(data.updatedAt))}`);
+  const health = data.feedHealth;
+  text(
+    'feedSummary',
+    health?.sources?.length
+      ? `上次采集 · ${health.recent}/${health.total} 个来源近 48 小时有更新`
+      : '等待新闻源检查',
+  );
+  const details = $('feedDetails');
+  details.replaceChildren();
+  for (const feed of health?.sources ?? []) {
+    const line = document.createElement('p');
+    const latest = feed.latest
+      ? new Date(feed.latest + 8 * HOUR).toISOString().slice(0, 10)
+      : '';
+    line.textContent = [feed.source, feed.state, latest]
+      .filter(Boolean)
+      .join(' · ');
+    details.append(line);
+  }
   const box = $('newsList');
   box.replaceChildren();
   for (const n of data.items.slice(0, 8)) {
@@ -421,7 +440,7 @@ async function refreshData() {
     marketView();
     newsView();
     if (changed) {
-      renderDaily(history, quant, Date.now());
+      renderDaily(history, quant, Date.now(), data);
       paperView();
       replayView();
       forecastView();

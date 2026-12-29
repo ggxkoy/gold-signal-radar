@@ -21,6 +21,11 @@ import {
   MODEL,
 } from '../mirror-site/daily.mjs';
 import { checkBundle, splitHistory } from '../mirror-site/daily-view.mjs';
+import {
+  RATE_RULE,
+  rateSnapshot,
+  compareDriver,
+} from '../mirror-site/drivers.mjs';
 
 function locked(row) {
   const record = { ...row };
@@ -139,7 +144,25 @@ export function validateBundle(d, h, q) {
       'Missing or extra Q2 records',
     );
     q.daily.rows.forEach((r, i) => {
-      const { news, ...record } = r;
+      const { news, yieldSignal, ...record } = r;
+      if (yieldSignal) {
+        const y = yieldSignal;
+        assert.equal(y.rule, RATE_RULE);
+        assert.ok(
+          y.observed <= r.at &&
+            r.at - y.observed <= 36 * HOUR &&
+            Date.parse(y.date) + DAY <= y.observed &&
+            Date.parse(y.from) < Date.parse(y.date),
+          'Yield observation time',
+        );
+        assert.equal(y.changeBp, Math.round((y.rate - y.prior) * 100));
+        assert.equal(
+          y.direction,
+          y.changeBp < 0 ? '涨' : y.changeBp > 0 ? '跌' : '观望',
+        );
+      }
+      if (r.at === q.updatedAt && Object.hasOwn(d, 'realYields'))
+        assert.deepEqual(yieldSignal, rateSnapshot(d.realYields, r.at));
       assert.deepEqual(
         record,
         active[i],
@@ -196,6 +219,10 @@ export function report(d, h, q) {
       activatedAt: view.start ? new Date(view.start).toISOString() : null,
       beforeLaunch: metrics(view.trial),
       forward: metrics(view.live),
+      comparisons: {
+        yield: compareDriver(view.live, 'yield'),
+        news: compareDriver(view.live, 'news'),
+      },
     },
   };
 }

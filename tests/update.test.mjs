@@ -77,6 +77,21 @@ test('isolated updater works across a release, duplicate, outage, settlement and
   t.mock.method(Date, 'now', () => now);
   const request = t.mock.method(globalThis, 'fetch', async (url) => {
     if (down) throw new Error('offline fixture');
+    if (url.includes('treasury.gov')) {
+      const items = ['11', '14', '15', '16', '17', '18'].map((day, i) => {
+        const date = '2026-12-' + day;
+        return (
+          '<entry><updated>' +
+          date +
+          'T21:00:00Z</updated><d:NEW_DATE>' +
+          date +
+          'T00:00:00</d:NEW_DATE><d:TC_10YEAR>' +
+          (2 + i * 0.01).toFixed(2) +
+          '</d:TC_10YEAR></entry>'
+        );
+      });
+      return new Response('<feed>' + items.join('') + '</feed>');
+    }
     if (url.includes('gold-api'))
       return Response.json({
         price: (price * 31.1034768) / 6.81,
@@ -105,6 +120,8 @@ test('isolated updater works across a release, duplicate, outage, settlement and
   const record = await read('quant-state');
   assert.equal(record.daily.rows[0].direction, '涨');
   assert.equal(record.daily.rows[0].news.count, 1);
+  assert.equal(record.daily.rows[0].yieldSignal.direction, '跌');
+  assert.equal(record.daily.rows[0].yieldSignal.changeBp, 5);
   assert.equal(record.daily.rows[0].status, '等待');
   assert.equal((await runUpdate(base)).observations, 6);
   now += 10000;
@@ -124,6 +141,10 @@ test('isolated updater works across a release, duplicate, outage, settlement and
   const result = await read('quant-state');
   assert.equal(result.daily.rows[0].correct, true);
   assert.equal(result.daily.rows[0].status, '已结算');
+  assert.deepEqual(
+    result.daily.rows[0].yieldSignal,
+    record.daily.rows[0].yieldSignal,
+  );
   assert.equal(result.daily.rows[1].status, '等待');
   now = monday + 2 * DAY + 10 * HOUR;
   down = true;

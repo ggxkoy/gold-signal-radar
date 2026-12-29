@@ -14,7 +14,7 @@
     />
     <link rel="icon" href="icon.svg" />
     <link rel="stylesheet" href="styles.css?v=q2.1" />
-    <link rel="stylesheet" href="daily.css?v=q2.1" />
+    <link rel="stylesheet" href="daily.css?v=q2.2" />
   </head>
   <body>
     <main class="shell">
@@ -77,6 +77,50 @@
           </div>
           <p id="dailyCaution" class="caution">尚无可验证的交易优势</p>
         </article>
+      </section>
+      <section class="panel section drivers" id="drivers">
+        <div class="panel-title">
+          <h2>人民币金价为什么变动？</h2>
+          <span class="pill">独立观察</span>
+        </div>
+        <p id="driverPeriod" class="notice">等待读取日间首价</p>
+        <div class="metrics">
+          <div>
+            <small>折算价变化</small><b id="changeTotal">—</b><span>元/克</span>
+          </div>
+          <div>
+            <small>其中，美元金价贡献</small><b id="changeGold">—</b
+            ><span>元/克</span>
+          </div>
+          <div>
+            <small>其中，汇率贡献</small><b id="changeFx">—</b
+            ><span>元/克</span>
+          </div>
+          <div>
+            <small>美国 10 年期实际利率</small><b id="realYield">—</b
+            ><span id="rateChange">等待数据</span>
+          </div>
+        </div>
+        <p class="notice" id="driverNote"></p>
+        <details>
+          <summary>利率和新闻能提高判断准确率吗？</summary>
+          <p id="rateEvidence"></p>
+          <p id="newsEvidence"></p>
+          <p>
+            每次记录 Q2 判断时，另存当时能看到的利率和新闻。用最近 6
+            个美国财政部公布值的首尾差做对照，利率下降时猜涨，上升时猜跌。用有效标题的多空票数检验新闻方向。投票打平、利率持平或数据缺失均跳过。仅比较双方都报出方向且已核对的日期，不修改
+            Q2。
+          </p>
+          <p>
+            美元金价与汇率的共同变化平均分摊。各项四舍五入后相加可能相差 0.01
+            元。利率不属于人民币折算公式，单独列作观察。<a
+              href="https://home.treasury.gov/treasury-daily-interest-rate-xml-feed"
+              target="_blank"
+              rel="noreferrer"
+              >美国财政部原始数据说明</a
+            >
+          </p>
+        </details>
       </section>
       <section class="panel section evaluation" id="evaluation">
         <div class="panel-title">
@@ -460,6 +504,10 @@
           <strong id="sentimentLabel" class="decision-title">等待数据</strong>
           <p id="sentimentDrivers"></p>
           <p id="newsCoverage" class="meta"></p>
+          <details>
+            <summary id="feedSummary">查看新闻源状态</summary>
+            <div id="feedDetails"></div>
+          </details>
           <p class="notice">
             公开新闻关键词提供辅助线索。语义复杂或未命中时观望；这里的多空票数不是上涨概率。
           </p>
@@ -493,6 +541,6 @@
         </p>
       </footer>
     </main>
-    <script type="module" src="app.js?v=q2.1"></script>
+    <script type="module" src="app.js?v=q2.2"></script>
   </body>
 </html>

@@ -1,4 +1,5 @@
 import { DAY, HOUR, VERSION } from './quant-engine.mjs';
+import { attribution, rateSnapshot, compareDriver } from './drivers.mjs';
 import {
   MODEL,
   CLASSES,
@@ -326,6 +327,12 @@ export function asCsv(rows, source) {
       '估计上涨',
       '估计震荡',
       '估计下跌',
+      '实际利率日期',
+      '实际利率百分数',
+      '变动基点',
+      '利率对照方向',
+      '有效新闻来源数',
+      '新闻净分',
     ],
   ];
   for (const r of rows)
@@ -348,6 +355,12 @@ export function asCsv(rows, source) {
       r.distribution.similar,
       ...r.distribution.counts,
       ...r.distribution.estimated,
+      r.yieldSignal?.date,
+      r.yieldSignal?.rate,
+      r.yieldSignal?.changeBp,
+      r.yieldSignal?.direction,
+      r.news?.sources,
+      r.news?.score,
     ]);
   return (
     '\uFEFF' +
@@ -479,7 +492,90 @@ function renderStats(view, trial) {
 }
 let selection = null,
   current = null;
-export function renderDaily(history, quant, now) {
+function evidenceLabel(kind, rows) {
+  const m = compareDriver(rows, kind),
+    name = kind === 'yield' ? '利率' : '新闻';
+  return (
+    name +
+    (m.n
+      ? '与 Q2 同时给出方向的已核对样本有 ' +
+        m.n +
+        ' 次。' +
+        name +
+        '命中 ' +
+        m.hits +
+        ' 次，同期 Q2 命中 ' +
+        m.trendHits +
+        ' 次。双方方向相同的 ' +
+        m.agreed +
+        ' 次中，命中 ' +
+        m.agreedHits +
+        ' 次。'
+      : '暂无可以与 Q2 比较的上线后样本。')
+  );
+}
+function showDrivers(view, d, now) {
+  const r = view.all.at(-1);
+  const start =
+    r?.change != null
+      ? view.history.find((p) => p.capturedAt === r.anchorAt)
+      : null;
+  const end = view.history.find((p) => p.capturedAt === r?.at);
+  const parts = attribution(start, end);
+  set(
+    'driverPeriod',
+    parts
+      ? short(start.capturedAt) +
+          ' 至 ' +
+          short(end.capturedAt) +
+          ' · 和上方判断使用同一组起止价。'
+      : '等待 6 次有效的日间首价。',
+  );
+  const show = (id, n) => {
+    set(id, n == null ? '—' : diff(n));
+    el(id).className = n > 0 ? 'up' : n < 0 ? 'down' : '';
+  };
+  show('changeTotal', parts?.total);
+  show('changeGold', parts?.metal);
+  show('changeFx', parts?.currency);
+  const rates = rateSnapshot(d.realYields, now);
+  set('realYield', rates ? rates.rate.toFixed(2) + '%' : '—');
+  set(
+    'rateChange',
+    rates
+      ? rates.date.slice(5) +
+          ' · ' +
+          (rates.changeBp > 0 ? '+' : '') +
+          rates.changeBp +
+          ' 基点'
+      : '缺少近期数据',
+  );
+  const detail = parts
+    ? Math.abs(parts.metal) >= Math.abs(parts.currency)
+      ? '本段美元金价的影响更大。'
+      : '本段汇率的影响更大。'
+    : '';
+  set(
+    'driverNote',
+    detail +
+      (rates
+        ? (d.yieldUnavailable ? '沿用上次有效数据。' : '') +
+          '美国实际利率从 ' +
+          rates.from.slice(5) +
+          ' 的 ' +
+          rates.prior.toFixed(2) +
+          '% 变为 ' +
+          rates.date.slice(5) +
+          ' 的 ' +
+          rates.rate.toFixed(2) +
+          '%。'
+        : '暂不使用缺失或过期的利率数据。') +
+      '利率和新闻只做对照，不改变预测。',
+  );
+  set('rateEvidence', evidenceLabel('yield', view.live));
+  set('newsEvidence', evidenceLabel('news', view.live));
+}
+export function renderDaily(history, quant, now, data = {}) {
   current = { ...splitHistory(history, quant), history };
   const sample = sampling(history, current.asOf);
   const first = history[0]?.capturedAt ?? current.asOf;
@@ -520,6 +616,7 @@ export function renderDaily(history, quant, now) {
   el('modeLive').onclick = () => update(false);
   el('modeTrial').onclick = () => update(true);
   chart(current.all);
+  showDrivers(current, data, now);
   outlook(current, now);
   renderStats(current, selection ?? !current.live.length);
 }

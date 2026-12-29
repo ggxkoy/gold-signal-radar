@@ -2,6 +2,8 @@ import { readFile, writeFile, rename } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import { advanceDaily, dailyStats } from '../mirror-site/daily.mjs';
 import { fetchMarket, newer } from '../mirror-site/market.mjs';
+import { treasury } from './treasury.mjs';
+import { rateSnapshot } from '../mirror-site/drivers.mjs';
 import {
   checkAppend,
   validateBundle,
@@ -61,18 +63,60 @@ const tag = (s, t) =>
       .match(new RegExp(`<${t}(?:\\s[^>]*)?>([\\s\\S]*?)<\\/${t}>`, 'i'))?.[1]
       ?.trim() || '',
   );
-async function news() {
+export async function news() {
   const fetched = await Promise.allSettled(
     FEEDS.map(async ([source, url]) => {
       const xml = await (await request(url)).text();
-      return [...xml.matchAll(/<item>([\s\S]*?)<\/item>/gi)].map((m) => ({
-        title: tag(m[1], 'title').replace(/<[^>]+>/g, ''),
-        link: tag(m[1], 'link'),
-        publishedAt: tag(m[1], 'pubDate') || tag(m[1], 'updated'),
-        source,
-      }));
+      return [...xml.matchAll(/<item\b[^>]*>([\s\S]*?)<\/item>/gi)].map(
+        (m) => ({
+          title: tag(m[1], 'title').replace(/<[^>]+>/g, ''),
+          link: tag(m[1], 'link'),
+          publishedAt: tag(m[1], 'pubDate') || tag(m[1], 'updated'),
+          source,
+        }),
+      );
     }),
   );
+  const now = Date.now();
+  const sources = fetched.map((entry, i) => {
+    const source = FEEDS[i][0];
+    if (entry.status === 'rejected')
+      return {
+        source,
+        state: '请求失败',
+        latest: null,
+        recent: 0,
+        relevant: 0,
+      };
+    const valid = entry.value.filter(
+      (x) =>
+        x.title &&
+        /^https?:\/\//i.test(x.link) &&
+        Number.isFinite(Date.parse(x.publishedAt)) &&
+        Date.parse(x.publishedAt) <= now,
+    );
+    const latest = valid.length
+      ? Math.max(...valid.map((x) => Date.parse(x.publishedAt)))
+      : null;
+    const recent = valid.filter(
+      (x) => now - Date.parse(x.publishedAt) <= 2 * DAY,
+    );
+    const n = recent.filter((x) => relevant.test(x.title)).length;
+    return {
+      source,
+      state:
+        latest == null
+          ? '无可读条目'
+          : !recent.length
+            ? '近 48 小时无更新'
+            : !n
+              ? '无相关标题'
+              : '有相关标题',
+      latest,
+      recent: recent.length,
+      relevant: n,
+    };
+  });
   const seen = new Set(),
     items = fetched
       .flatMap((x) => (x.status === 'fulfilled' ? x.value : []))
@@ -83,8 +127,8 @@ async function news() {
           !/^https?:\/\//i.test(x.link) ||
           !relevant.test(x.title) ||
           !Number.isFinite(t) ||
-          Date.now() - t > 2 * DAY ||
-          t > Date.now() + 300000 ||
+          now - t > 2 * DAY ||
+          t > now ||
           seen.has(key)
         )
           return false;
@@ -96,6 +140,8 @@ async function news() {
       .slice(0, 24);
   return {
     items,
+    sources,
+    recent: sources.filter((x) => x.recent > 0).length,
     availableFeeds: fetched.filter((x) => x.status === 'fulfilled').length,
     totalFeeds: FEEDS.length,
   };
@@ -125,7 +171,13 @@ export async function runUpdate(base, { offline = false } = {}) {
     };
   }
   const previous = { data: old, history: history.slice(), quant: state };
-  const [quote, press] = await Promise.allSettled([market(old.market), news()]);
+  const [quote, press, yields] = await Promise.allSettled([
+    market(old.market),
+    news(),
+    treasury((url) => request(url).then((r) => r.text()), old.realYields),
+  ]);
+  const rates =
+    yields.status === 'fulfilled' ? yields.value : (old.realYields ?? null);
   const current =
     quote.status === 'fulfilled' ? newer(old.market, quote.value) : old.market;
   const marketError = quote.status === 'rejected' ? String(quote.reason) : null;
@@ -176,10 +228,14 @@ export async function runUpdate(base, { offline = false } = {}) {
   quant.updatedAt = now;
   const snapshot = newsSnapshot(feed.items, now);
   quant.daily = advanceDaily(quant.daily, history, now, received, snapshot);
+  const call = quant.daily.rows.at(-1);
+  if (call?.at === now && received) call.yieldSignal = rateSnapshot(rates, now);
   const output = {
     ...old,
     updatedAt: new Date(now).toISOString(),
     market: current,
+    realYields: rates,
+    yieldUnavailable: yields.status !== 'fulfilled',
     priceHistory: history.filter((p) => now - p.capturedAt < 7 * DAY),
     items: feed.items,
     legacyAudit: auditLegacy(old.predictions || []),
@@ -188,6 +244,8 @@ export async function runUpdate(base, { offline = false } = {}) {
       available: feed.availableFeeds,
       total: feed.totalFeeds,
       matched: snapshot.items.length,
+      recent: feed.recent ?? 0,
+      sources: feed.sources ?? [],
     },
     dataHealth: { fresh, marketError, quoteAt: Date.parse(current.updatedAt) },
     engineVersion: VERSION,
