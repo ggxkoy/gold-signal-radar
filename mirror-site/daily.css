@@ -1,0 +1,340 @@
+body {
+  font-variant-numeric: tabular-nums;
+}
+html {
+  scroll-padding-top: 16px;
+}
+nav,
+.switch,
+.record-tools {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+nav a {
+  text-decoration: none;
+  color: var(--muted);
+  font-size: 14px;
+}
+nav a:hover {
+  color: var(--gold);
+}
+#refresh {
+  min-width: 68px;
+}
+.price-card {
+  background:
+    radial-gradient(ellipse at 90% 10%, #8e6a31 0, transparent 58%),
+    linear-gradient(135deg, #5e4520, #392f1d);
+  justify-content: space-between;
+}
+.price-card .panel-title {
+  align-items: center;
+}
+.price-card figure {
+  margin: 8px 0;
+}
+#priceSource,
+#priceDates {
+  color: #f9e5bc;
+  font-size: 12px;
+}
+#priceChart {
+  width: 100%;
+  max-height: 96px;
+  display: block;
+  margin: 3px 0;
+}
+#thresholdDistance {
+  border-top: 1px solid #fce5ad40;
+  padding-top: 12px;
+}
+.price-line strong {
+  font-variant-numeric: lining-nums;
+}
+.outlook {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+.outlook p {
+  margin: 5px 0;
+  font-size: 14px;
+}
+.outlook #dailyRange {
+  font-size: 13px;
+}
+.forecast-head {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin: 8px 0;
+}
+#dailyDirection {
+  font-size: 30px;
+  line-height: 1.35;
+}
+#dailyTarget {
+  color: var(--muted);
+  font-size: 14px;
+}
+.evidence {
+  margin: 14px 0 10px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.evidence b {
+  font-size: 14px;
+  font-weight: 500;
+}
+.outcomes,
+.outcome-labels {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.outcomes {
+  height: 7px;
+  border-radius: 8px;
+  overflow: hidden;
+  margin: 12px 0 8px;
+  gap: 2px;
+}
+.outcomes span {
+  height: 100%;
+  background: currentColor;
+}
+.outcome-labels {
+  font-size: 13px;
+}
+.rise {
+  color: var(--up);
+}
+.fall {
+  color: var(--down);
+}
+.flat {
+  color: #c6bb9d;
+}
+.caution {
+  font-size: 14px;
+  color: #efd398;
+  background: #d9b55d0e;
+  border-left: 2px solid var(--gold);
+  padding: 10px 14px;
+}
+.evaluation .meta {
+  margin: 4px 0;
+}
+.switch {
+  padding: 4px;
+  gap: 3px;
+  background: #171612;
+  border-radius: 10px;
+}
+.switch button {
+  padding: 7px 14px;
+}
+.switch [aria-pressed='false'] {
+  color: var(--muted);
+  background: none;
+}
+.evaluation .metrics > div:first-child {
+  border-color: var(--gold);
+}
+#dailyRate {
+  color: var(--gold);
+}
+.compare td,
+.compare th {
+  text-align: right;
+  min-width: 0;
+  white-space: normal;
+}
+.compare td:first-child,
+.compare th:first-child {
+  text-align: left;
+}
+.compare tbody tr:first-child {
+  background: #d9b55d09;
+  color: #efd398;
+  font-weight: 600;
+}
+#samplingQuality {
+  margin-bottom: 0;
+}
+.record-tools {
+  margin: 12px 0;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.record-tools button {
+  margin-left: auto;
+}
+.record-tools select {
+  font: inherit;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 9px;
+  background: var(--bg);
+  color: var(--text);
+}
+.record-tools button:disabled {
+  cursor: default;
+}
+.daily-ledger {
+  max-height: 440px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.day-row {
+  padding: 12px 2px;
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+.day-row b {
+  display: block;
+  font-weight: 500;
+}
+.day-row small {
+  color: var(--muted);
+  font-size: 12px;
+}
+.decision .panel-title {
+  align-items: center;
+}
+.decision .decision-title {
+  font-size: 20px;
+}
+.panel-title > div {
+  min-width: 0;
+}
+.table-wrap {
+  max-width: 100%;
+}
+.bank-fields {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.bank-fields label {
+  font-size: 14px;
+  color: var(--muted);
+}
+.bank-fields input {
+  font-size: 16px;
+}
+@media (max-width: 640px) {
+  .bank-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .bank-fields label:last-child {
+    grid-column: 1/-1;
+  }
+}
+@media (max-width: 760px) {
+  header {
+    flex-wrap: wrap;
+    gap: 12px;
+    padding-bottom: 12px;
+    margin-bottom: 12px;
+  }
+  nav {
+    order: 3;
+    width: 100%;
+    justify-content: space-around;
+  }
+  #priceChart {
+    max-height: 68px;
+  }
+  .price-card p {
+    margin: 4px 0;
+  }
+  #notice {
+    font-size: 13px;
+    padding: 9px 12px;
+  }
+  .switch {
+    width: 100%;
+  }
+  .switch button {
+    flex: 1;
+  }
+  .metrics {
+    gap: 12px 8px;
+  }
+  .metrics > div {
+    padding: 2px 8px;
+  }
+  .metrics > div:first-child {
+    grid-column: auto;
+  }
+  .metrics b {
+    font-size: 22px;
+    white-space: normal;
+  }
+  .evaluation .metrics {
+    margin: 16px 0;
+  }
+  .compare td,
+  .compare th {
+    padding: 10px 4px;
+    font-size: 13px;
+  }
+  .compare td:first-child,
+  .compare th:first-child {
+    white-space: nowrap;
+    padding-left: 2px;
+  }
+  #dailyDirection {
+    font-size: 26px;
+  }
+  .section {
+    margin-top: 14px;
+  }
+  .record-tools label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .record-tools select,
+  input,
+  textarea {
+    font-size: 16px;
+  }
+  .daily-ledger {
+    max-height: 54vh;
+  }
+}
+@media (max-width: 375px) {
+  .panel,
+  .price-card {
+    padding: 14px;
+  }
+  .compare td,
+  .compare th {
+    font-size: 12px;
+  }
+  .price-line strong {
+    font-size: 38px;
+  }
+  .caution {
+    padding: 8px 10px;
+  }
+  .metrics b {
+    font-size: 20px;
+  }
+  .day-row {
+    gap: 4px;
+    font-size: 13px;
+  }
+  .day-row .pill {
+    padding: 3px 6px;
+  }
+}

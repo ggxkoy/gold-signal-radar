@@ -25,7 +25,9 @@ jobs:
         with:
           node-version: '22'
       - name: Check quantitative engine
-        run: node --test tests/quant-engine.test.mjs
+        run: |
+          node --test tests/*.test.mjs
+          node scripts/audit-forecasts.mjs
       - name: Refresh market, news, and prediction ledger
         if: github.event_name != 'push'
         run: node scripts/update-pages-data.mjs

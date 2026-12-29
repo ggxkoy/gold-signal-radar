@@ -1,0 +1,571 @@
+import { DAY, HOUR, VERSION } from './quant-engine.mjs';
+import {
+  MODEL,
+  CLASSES,
+  MOVE,
+  dailyStats,
+  replayDaily,
+  dayOf,
+  dateKey,
+  windowEnd,
+  sampling,
+  probabilityScores,
+  isWeekday,
+  longEvidence,
+  bankBreakEven,
+} from './daily.mjs';
+
+const el = (id) => document.getElementById(id);
+const set = (id, t) => {
+  el(id).textContent = t;
+};
+const fmt = (t) =>
+  new Date(t + 8 * HOUR).toISOString().slice(0, 16).replace('T', ' ');
+const short = (t) => fmt(t).slice(5);
+const md = (d) => dateKey(d).slice(5);
+const rate = (v) => (Number.isFinite(v) ? (100 * v).toFixed(1) + '%' : '—');
+const yuan = (n) => '¥' + n.toFixed(2);
+const diff = (n) => (n > 0 ? '+' : '') + n.toFixed(2);
+const hint = (n) => (n === 0 ? '无样本' : n + ' 次');
+const item = (tag, label, cls) => {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  e.textContent = label;
+  return e;
+};
+
+export function checkBundle(d, h, q) {
+  if (
+    !d ||
+    !Array.isArray(h) ||
+    !q ||
+    d.engineVersion !== VERSION ||
+    q.version !== VERSION ||
+    (q.daily &&
+      (q.daily.model !== MODEL ||
+        !Array.isArray(q.daily.rows) ||
+        !Number.isFinite(q.daily.startedAt))) ||
+    q.updatedAt !== Date.parse(d.updatedAt) ||
+    (d.historySize != null && d.historySize !== h.length) ||
+    (d.dailyEvaluation &&
+      (!q.daily || d.dailyEvaluation.observations !== q.daily.rows.length)) ||
+    (q.account?.lastAt && h.at(-1)?.capturedAt !== q.account.lastAt)
+  )
+    throw new Error('页面和记录版本不一致');
+}
+export function splitHistory(h, q) {
+  const live = q.daily?.rows ?? [],
+    start = q.daily?.startedAt ?? null;
+  const all = replayDaily(h, q.updatedAt);
+  const trial = all.filter((r) => start === null || r.at < start);
+  return { live, trial, all, start, asOf: q.updatedAt };
+}
+export function forecastLabel(row, now, live) {
+  if (!row) return '等待首次观察';
+  if (row.status !== '等待')
+    return row.status === '已结算' ? '上次已核对' : '上次缺报价';
+  if (now >= windowEnd(row.target)) return '等待后台核对';
+  if (!live) return '历史试算';
+  return row.direction === '观望' ? '观望' : '偏' + row.direction;
+}
+function outlook(view, now) {
+  const saved = view.live.length > 0;
+  const r = view.live.at(-1) ?? view.trial.at(-1);
+  const title = forecastLabel(r, now, saved);
+  set(
+    'dailyMode',
+    saved ? 'Q2 · 已记录' : r ? '未计入上线成绩' : 'Q2 · 等待采集',
+  );
+  set('dailyDirection', title);
+  el('dailyDirection').className =
+    title === '偏涨' ? 'up' : title === '偏跌' ? 'down' : '';
+  el('evidence').hidden = true;
+  if (!r) {
+    set('dailyTarget', '');
+    set('dailyRange', '');
+    set('dailyWhy', '等待周一至周五 08:00–18:00 的首笔有效报价。');
+    set('dailyCaution', '缺少有效观察，暂不给出判断。');
+    return;
+  }
+  const active = r.status === '等待' && now < windowEnd(r.target);
+  const action = r.direction === '观望' ? '观望' : '偏' + r.direction;
+  const first = short(r.at) + ' · ' + yuan(r.entry);
+  set(
+    'dailyTarget',
+    active
+      ? (saved ? '' : action + ' · ') + md(r.target) + ' 核对'
+      : md(r.day) + ' 记录 · ' + action,
+  );
+  const details =
+    r.change == null
+      ? '近 10 天仅有 ' + r.count + ' 次在先观察，需 5 次。'
+      : '相对 ' +
+        md(dayOf(r.anchorAt)) +
+        ' 变化 ' +
+        diff(r.change) +
+        ' 元/克，' +
+        (r.entry > r.mean ? '高于' : r.entry === r.mean ? '等于' : '低于') +
+        '近 5 次均价 ' +
+        yuan(r.mean) +
+        '。' +
+        (r.reason === '均价分歧'
+          ? '趋势与均价不一致。'
+          : r.reason === '变化不足'
+            ? '未达到 3.8 元门槛。'
+            : '');
+  set('dailyWhy', first + ' 起算。' + details);
+  set(
+    'dailyRange',
+    r.status === '已结算'
+      ? '核对于 ' +
+          short(r.exitAt) +
+          '，实际' +
+          r.actual +
+          '（' +
+          diff(r.move) +
+          ' 元/克）'
+      : r.status !== '等待'
+        ? '错过核对窗口，保留缺失记录。'
+        : md(r.target) +
+          ' 08:00–18:00 首笔折算价，涨 ≥ ' +
+          yuan(r.entry + MOVE) +
+          '，跌 ≤ ' +
+          yuan(r.entry - MOVE) +
+          '。',
+  );
+  const { similar, counts } = r.distribution;
+  if (similar && r.reason !== '样本不足') {
+    el('evidence').hidden = false;
+    set('evidenceTitle', '此前同样' + action + '的 ' + similar + ' 次');
+    const bars = el('outcomes'),
+      labels = el('outcomeLabels');
+    bars.replaceChildren();
+    labels.replaceChildren();
+    counts.forEach((count, i) => {
+      const kind = ['rise', 'flat', 'fall'][i],
+        bar = item('span', '', kind);
+      bar.style.width = (100 * count) / similar + '%';
+      bars.append(bar);
+      labels.append(item('span', CLASSES[i] + ' ' + count + ' 次', kind));
+    });
+  }
+  const summary = dailyStats(view.live);
+  set(
+    'dailyCaution',
+    (!saved
+      ? '本条为回放，未提前发布。'
+      : !active
+        ? '等待下次有效观察。'
+        : '') +
+      (summary.settled < 30
+        ? '上线样本不足，暂不评定置信度。'
+        : '置信度未经独立验证，请参照上线成绩。') +
+      '不触发交易。',
+  );
+}
+function chart(rows) {
+  const svg = el('priceChart');
+  svg.replaceChildren();
+  const recent = rows.slice(-20);
+  svg.parentNode.hidden = recent.length < 2;
+  if (recent.length < 2) return;
+  const prices = recent.map((x) => x.entry),
+    lo = Math.min(...prices),
+    hi = Math.max(...prices);
+  const px = (r) =>
+    5 + (350 * (r.day - recent[0].day)) / (recent.at(-1).day - recent[0].day);
+  const py = (r) => (hi === lo ? 40 : 70 - (60 * (r.entry - lo)) / (hi - lo));
+  const add = (tag, props) => {
+    const v = document.createElementNS('http://www.w3.org/2000/svg', tag);
+    for (const [k, val] of Object.entries(props))
+      v.setAttribute(k, String(val));
+    svg.append(v);
+    return v;
+  };
+  for (const y of [10, 40, 70])
+    add('line', { x1: 0, x2: 360, y1: y, y2: y, stroke: '#fff3ce30' });
+  add('polyline', {
+    points: recent.map((r) => [px(r), py(r)].join(',')).join(' '),
+    fill: 'none',
+    stroke: '#ffe8a8',
+    'stroke-width': 2.25,
+    'stroke-linejoin': 'round',
+  });
+  recent.forEach((r, i) => {
+    const dot = add('circle', {
+      cx: px(r),
+      cy: py(r),
+      r: i === recent.length - 1 ? 4 : 2.3,
+      fill: '#ffe8a8',
+    });
+    const title = document.createElementNS(svg.namespaceURI, 'title');
+    title.textContent = short(r.at) + ' ' + yuan(r.entry);
+    dot.append(title);
+  });
+  set(
+    'priceDates',
+    md(recent[0].day) +
+      ' 至 ' +
+      md(recent.at(-1).day) +
+      ' · ' +
+      recent.length +
+      ' 次首价 · ' +
+      lo.toFixed(2) +
+      '–' +
+      hi.toFixed(2),
+  );
+}
+export function verdict(stats) {
+  if (!stats.settled) return '还没有可核对的方向预测，命中率暂缺。';
+  if (!stats.effective) return '已核对的预测全部遇到震荡，还无法比较涨跌方向。';
+  const sign = stats.up >= stats.down ? '涨' : '跌',
+    best = Math.max(stats.up, stats.down);
+  return (
+    '实际有涨跌的 ' +
+    stats.effective +
+    ' 次里，Q2 中了 ' +
+    stats.hits +
+    ' 次，始终猜' +
+    sign +
+    '中了 ' +
+    best +
+    ' 次。' +
+    (stats.hits > best
+      ? '这段样本领先，仍需更多独立记录验证。'
+      : 'Q2 未超过这个简单基准。')
+  );
+}
+function compare(m) {
+  const tbody = el('comparisons');
+  tbody.replaceChildren();
+  const cell = (k, n) => (n ? k + '/' + n + ' · ' + rate(k / n) : '—');
+  for (const [label, total, trend] of [
+    ['Q2', m.hits, m.hits],
+    ['始终猜涨', m.up, m.up],
+    ['始终猜跌', m.down, m.down],
+    ['始终猜震荡', m.neutral, null],
+  ]) {
+    const tr = document.createElement('tr');
+    tr.append(
+      item('td', label),
+      item('td', cell(total, m.settled)),
+      item('td', trend === null ? '不适用' : cell(trend, m.effective)),
+    );
+    tbody.append(tr);
+  }
+}
+export function filteredRows(rows, filter) {
+  return rows.filter((r) =>
+    filter === 'calls'
+      ? r.direction !== '观望'
+      : filter === 'wrong'
+        ? r.correct === false
+        : filter === 'missing'
+          ? r.status === '缺失到期报价'
+          : filter === 'pass'
+            ? r.direction === '观望'
+            : true,
+  );
+}
+function ledger(rows) {
+  const box = el('dailyLedger');
+  box.replaceChildren();
+  if (!rows.length) box.append(item('p', '当前筛选下暂无记录。'));
+  for (const r of rows.slice().reverse()) {
+    const line = item('div', '', 'day-row');
+    const status =
+      r.correct === true
+        ? '命中'
+        : r.correct === false
+          ? '未中'
+          : r.status === '已结算'
+            ? '不计分'
+            : r.status;
+    const result =
+      r.status === '已结算'
+        ? short(r.exitAt) +
+          ' ' +
+          yuan(r.exit) +
+          ' · ' +
+          r.actual +
+          ' ' +
+          diff(r.move)
+        : md(r.target) + ' 核对';
+    const start = item('div', '');
+    start.append(
+      item('b', short(r.at) + ' ' + yuan(r.entry) + ' · ' + r.direction),
+      item('small', r.reason + ' · ' + result),
+    );
+    line.append(start, item('span', status, 'pill'));
+    box.append(line);
+  }
+  el('downloadRows').disabled = !rows.length;
+}
+export function asCsv(rows, source) {
+  const lines = [
+    [
+      '来源',
+      '模型',
+      '观察时间_北京时间',
+      '起点元每克',
+      '方向',
+      '理由',
+      '第五次前变动',
+      '五次均价',
+      '应核对日期',
+      '状态',
+      '核对时间_北京时间',
+      '终点元每克',
+      '变动元每克',
+      '实际',
+      '命中',
+      '此前同类次数',
+      '同类上涨',
+      '同类震荡',
+      '同类下跌',
+      '估计上涨',
+      '估计震荡',
+      '估计下跌',
+    ],
+  ];
+  for (const r of rows)
+    lines.push([
+      source,
+      MODEL,
+      fmt(r.at),
+      r.entry,
+      r.direction,
+      r.reason,
+      r.change,
+      r.mean,
+      dateKey(r.target),
+      r.status,
+      r.exitAt ? fmt(r.exitAt) : '',
+      r.exit,
+      r.move,
+      r.actual,
+      r.correct === true ? '是' : r.correct === false ? '否' : '',
+      r.distribution.similar,
+      ...r.distribution.counts,
+      ...r.distribution.estimated,
+    ]);
+  return (
+    '\uFEFF' +
+    lines
+      .map((line) =>
+        line
+          .map((v) => '"' + String(v ?? '').replaceAll('"', '""') + '"')
+          .join(','),
+      )
+      .join('\r\n')
+  );
+}
+function download(rows, trial) {
+  const data = asCsv(rows, trial ? '历史试算' : '上线后');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(
+    new Blob([data], { type: 'text/csv;charset=utf-8' }),
+  );
+  a.download = trial ? 'gold-q2-replay.csv' : 'gold-q2-forward.csv';
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+function renderStats(view, trial) {
+  const rows = trial ? view.trial : view.live,
+    m = dailyStats(rows),
+    live = dailyStats(view.live);
+  el('modeLive').setAttribute('aria-pressed', String(!trial));
+  el('modeTrial').setAttribute('aria-pressed', String(trial));
+  const first = rows[0],
+    last = rows.at(-1),
+    period = first
+      ? dateKey(first.day) + ' 至 ' + dateKey(last.day) + ' · '
+      : '';
+  set(
+    'forwardSummary',
+    (view.start ? short(view.start) + ' 启用' : '等待后台启用') +
+      ' · 上线后 ' +
+      live.issued +
+      ' 次预测，已核对 ' +
+      live.settled +
+      ' 次',
+  );
+  set(
+    'evalPeriod',
+    period +
+      (trial
+        ? '历史试算，只用上线前的起点。试算结果不计入上线成绩。'
+        : '上线后逐次保存的判断，历史试算不计入本组。'),
+  );
+  set('dailyRate', rate(m.accuracy));
+  set(
+    'dailySample',
+    m.settled
+      ? m.hits + ' / ' + m.settled + ' 次，含 ' + m.neutral + ' 次震荡'
+      : '尚无已核对的预测',
+  );
+  set('trendRate', rate(m.directional));
+  set(
+    'trendSample',
+    m.effective
+      ? m.hits + ' / ' + m.effective + ' 次，剔除震荡'
+      : '暂无实际涨跌样本',
+  );
+  set('dailyCoverage', rate(m.coverage));
+  set('dailyIssued', m.issued + ' 次 / ' + m.observations + ' 次观察');
+  set('dailyMissing', m.missing + ' 次');
+  set('dailyWaiting', '另有 ' + m.waiting + ' 次待核对');
+  set('dailyVerdict', verdict(m));
+  compare(m);
+  set('detailTitle', '逐笔核对 · ' + hint(rows.length ? m.observations : 0));
+  const costs = longEvidence(rows, view.history);
+  set(
+    'longResult',
+    costs.settled
+      ? '只看偏涨的 ' +
+          costs.calls +
+          ' 次，能核对 ' +
+          costs.settled +
+          ' 次，涨满 3.8 元的有 ' +
+          costs.hits +
+          ' 次。假设按起算价买入、核对价卖出，计入模拟成本后 ' +
+          costs.positive +
+          ' 次为正，平均每克 ' +
+          diff(costs.meanNet) +
+          ' 元。'
+      : '暂时没有能核对的看涨判断，无法评估买入成本。',
+  );
+  set(
+    'costLimits',
+    '上述看涨试算假设单边手续费 0.10%、滑点 0.05%，仅比较起点和终点的价差。实际无法保证按信号价买入。可核对的 ' +
+      costs.settled +
+      ' 次里，只有 ' +
+      costs.timely +
+      ' 次在信号后 6 小时内采到后续报价。试算不计入模拟账户。',
+  );
+  const score = probabilityScores(rows);
+  set(
+    'scoreSummary',
+    score.count
+      ? '概率评分共 ' +
+          score.count +
+          ' 次。Q2 为 ' +
+          score.model.toFixed(3) +
+          '，不区分方向的历史频率基准为 ' +
+          score.baseline.toFixed(3) +
+          '。'
+      : '暂时没有达到同类样本要求的概率评分。',
+  );
+  const cut = trial ? (view.start ?? view.asOf) : view.asOf;
+  const recent = dailyStats(rows.filter((r) => r.at >= cut - 30 * DAY));
+  set(
+    'recentPerformance',
+    '本组截止日往前 30 个自然日内，' +
+      (recent.settled
+        ? '全部命中 ' +
+          recent.hits +
+          '/' +
+          recent.settled +
+          '。' +
+          verdict(recent)
+        : '暂无可核对的方向预测。'),
+  );
+  const selected = () => filteredRows(rows, el('recordFilter').value);
+  el('recordFilter').onchange = () => ledger(selected());
+  el('downloadRows').onclick = () => download(selected(), trial);
+  ledger(selected());
+}
+let selection = null,
+  current = null;
+export function renderDaily(history, quant, now) {
+  current = { ...splitHistory(history, quant), history };
+  const sample = sampling(history, current.asOf);
+  const first = history[0]?.capturedAt ?? current.asOf;
+  let slots = 0,
+    observed = 0;
+  const present = new Set(current.all.map((x) => x.day));
+  for (
+    let d = dayOf(Math.max(first, current.asOf - 30 * DAY));
+    windowEnd(d) <= current.asOf;
+    d++
+  ) {
+    if (isWeekday(d)) {
+      slots++;
+      if (present.has(d)) observed++;
+    }
+  }
+  set(
+    'samplingQuality',
+    '截至 ' +
+      short(current.asOf) +
+      '，近 30 天 ' +
+      sample.samples +
+      ' 笔后台报价' +
+      (sample.median != null
+        ? '，间隔中位数 ' + sample.median.toFixed(1) + ' 小时'
+        : '') +
+      '。已结束的 ' +
+      slots +
+      ' 个工作日窗口中，' +
+      observed +
+      ' 个有有效首价。',
+  );
+  const update = (trial) => {
+    selection = trial;
+    el('recordFilter').value = 'all';
+    renderStats(current, trial);
+  };
+  el('modeLive').onclick = () => update(false);
+  el('modeTrial').onclick = () => update(true);
+  chart(current.all);
+  outlook(current, now);
+  renderStats(current, selection ?? !current.live.length);
+}
+export function tickDaily(now) {
+  if (current) outlook(current, now);
+}
+export function bindBankInputs() {
+  const buy = el('bankBuy'),
+    sell = el('bankSell'),
+    fee = el('bankFee');
+  function update() {
+    if (!buy.value || !sell.value) {
+      set('bankResult', '等待银行买卖价。已含在报价里的费用无需重复填写。');
+      return;
+    }
+    const amounts = bankBreakEven(
+      buy.valueAsNumber,
+      sell.valueAsNumber,
+      fee.value ? fee.valueAsNumber : 0,
+    );
+    if (!amounts || ![buy, sell, fee].every((input) => input.validity.valid)) {
+      set(
+        'bankResult',
+        '请检查金额和方向。你买入的价格通常较高，费用应为非负数，最多保留两位小数。',
+      );
+      return;
+    }
+    const n = amounts.remaining;
+    const status =
+      Math.abs(n) < 1e-8
+        ? '正好回本'
+        : n > 0
+          ? '每克还剩 ' + yuan(n)
+          : '每克还差 ' + yuan(-n);
+    set(
+      'bankResult',
+      '当前价差 ' +
+        yuan(amounts.spread) +
+        '/克。银行回购价需上涨 ' +
+        yuan(amounts.rise) +
+        ' 至 ' +
+        yuan(amounts.exit) +
+        '/克才能回本。若上涨 3.8 元，' +
+        status +
+        '。',
+    );
+  }
+  for (const field of [buy, sell, fee]) field.addEventListener('input', update);
+}
