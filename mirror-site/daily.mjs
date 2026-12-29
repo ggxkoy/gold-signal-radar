@@ -53,20 +53,17 @@ export function dailyPoints(points, now) {
   }
   return days;
 }
-function decision(p, previous) {
-  const d = dayOf(p.capturedAt);
-  const prior = previous
-    .filter((v) => dayOf(v.capturedAt) >= d - 10 && dayOf(v.capturedAt) < d)
-    .slice(-5);
+export function trendDecision(price, prior) {
+  if (!num(price) || prior.some((value) => !num(value)) || prior.length > 5)
+    throw new Error('Invalid price window');
   const valid = prior.length === 5;
-  const change = valid ? p.cnyGram - prior[0].cnyGram : null;
+  const change = valid ? price - prior[0] : null;
   const mean = valid
-    ? (prior.slice(1).reduce((n, x) => n + x.cnyGram, 0) + p.cnyGram) / 5
+    ? (prior.slice(1).reduce((n, x) => n + x, 0) + price) / 5
     : null;
   const momentum = valid ? classify(change) : null;
   const aligned =
-    (momentum === '涨' && p.cnyGram > mean) ||
-    (momentum === '跌' && p.cnyGram < mean);
+    (momentum === '涨' && price > mean) || (momentum === '跌' && price < mean);
   const reason = !valid
     ? '样本不足'
     : momentum === '震荡'
@@ -74,6 +71,13 @@ function decision(p, previous) {
       : !aligned
         ? '均价分歧'
         : '趋势一致';
+  return { change, mean, direction: aligned ? momentum : '观望', reason };
+}
+function decision(p, previous) {
+  const d = dayOf(p.capturedAt);
+  const prior = previous
+    .filter((v) => dayOf(v.capturedAt) >= d - 10 && dayOf(v.capturedAt) < d)
+    .slice(-5);
   return {
     model: MODEL,
     day: d,
@@ -82,10 +86,10 @@ function decision(p, previous) {
     entry: p.cnyGram,
     anchorAt: prior[0]?.capturedAt ?? null,
     count: prior.length,
-    change,
-    mean,
-    direction: aligned ? momentum : '观望',
-    reason,
+    ...trendDecision(
+      p.cnyGram,
+      prior.map((v) => v.cnyGram),
+    ),
     target: nextDay(d),
     status: '等待',
   };

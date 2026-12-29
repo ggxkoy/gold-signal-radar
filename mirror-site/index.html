@@ -173,6 +173,46 @@
           </table>
         </div>
         <p id="samplingQuality" class="notice"></p>
+        <details id="externalTest">
+          <summary>换一段行情，结果还稳定吗？</summary>
+          <p class="meta">外部日价检验 · 不计入雷达成绩</p>
+          <p>
+            用<a
+              href="https://api.nbp.pl/en.html"
+              target="_blank"
+              rel="noreferrer"
+              >波兰央行</a
+            >发布的每克黄金价格除以同日人民币中间价，沿用 Q2
+            规则。每天按公布日期配对。报价时点、汇率与银行实际报价都有差别。
+          </p>
+          <p id="stressResult" class="caution">正在读取独立检验结果…</p>
+          <div class="compare">
+            <table>
+              <caption>
+                只比较实际涨跌达到 3.8 元/克的日期
+              </caption>
+              <thead>
+                <tr>
+                  <th>公布期</th>
+                  <th>Q2</th>
+                  <th>始终猜涨</th>
+                </tr>
+              </thead>
+              <tbody id="stressTable"></tbody>
+            </table>
+          </div>
+          <p id="stressMissing"></p>
+          <p id="stressFx"></p>
+          <p>
+            固定的 3.8
+            元在早期相当于更大的百分比变化。各期含震荡的命中率、各年计数和缺失数见<a
+              href="nbp-study.json"
+              target="_blank"
+              rel="noreferrer"
+              >外部检验数据</a
+            >。此检验不推算成交收益，不用于拟合参数。
+          </p>
+        </details>
         <details>
           <summary id="detailTitle">逐笔核对</summary>
           <div class="record-tools">
@@ -546,6 +586,6 @@
         </p>
       </footer>
     </main>
-    <script type="module" src="app.js?v=q2.3"></script>
+    <script type="module" src="app.js?v=q2.4"></script>
   </body>
 </html>

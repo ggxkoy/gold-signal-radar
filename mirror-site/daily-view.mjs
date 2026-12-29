@@ -620,6 +620,57 @@ export function renderDaily(history, quant, now, data = {}) {
   outlook(current, now);
   renderStats(current, selection ?? !current.live.length);
 }
+export function renderStress(study) {
+  if (study.model !== MODEL || study.move !== MOVE)
+    throw Error('Study version mismatch');
+  const cell = (k, n) => (n ? k + '/' + n + ' · ' + rate(k / n) : '—');
+  const table = el('stressTable');
+  table.replaceChildren();
+  const { full, early, recent, throughAugust: next, lag, lagNext } = study;
+  const pct = (r) => rate(r.hits / (r.up + r.down));
+  for (const [label, r] of [
+    ['2013–25', full],
+    ['2013–20', early],
+    ['2021–25', recent],
+    ['2026 前8月', next],
+  ]) {
+    const tr = document.createElement('tr');
+    tr.append(
+      item('td', label),
+      item('td', cell(r.hits, r.up + r.down)),
+      item('td', cell(r.up, r.up + r.down)),
+    );
+    table.append(tr);
+  }
+  set(
+    'stressResult',
+    '2013 至 2025 年的涨跌方向命中率为 ' +
+      pct(full) +
+      '，2026 年前 8 个月为 ' +
+      pct(next) +
+      '。表现随时期变化。',
+  );
+  set(
+    'stressMissing',
+    '若把震荡也计入分母，前一段命中 ' +
+      cell(full.hits, full.settled) +
+      '，后一段命中 ' +
+      cell(next.hits, next.settled) +
+      '。分别有 ' +
+      full.missing +
+      ' 次和 ' +
+      next.missing +
+      ' 次缺少核对价。首行包含下方两段年份，不能重复相加。',
+  );
+  set(
+    'stressFx',
+    '若把汇率换成前一个配对日的值，两个时期的涨跌方向命中率分别变为 ' +
+      pct(lag) +
+      ' 和 ' +
+      pct(lagNext) +
+      '。起算价变化会改变出手日期和样本数。',
+  );
+}
 export function tickDaily(now) {
   if (current) outlook(current, now);
 }

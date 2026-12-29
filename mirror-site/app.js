@@ -14,9 +14,10 @@ import { analyseNews, newsSnapshot } from './news.mjs';
 import {
   checkBundle,
   renderDaily,
+  renderStress,
   tickDaily,
   bindBankInputs,
-} from './daily-view.mjs?v=q2.2';
+} from './daily-view.mjs?v=q2.4';
 import { fetchMarket, newer, validFX } from './market.mjs';
 
 const $ = (id) => document.getElementById(id);
@@ -499,6 +500,21 @@ $('replayForm').addEventListener('submit', (event) => {
 });
 $('newsInput').addEventListener('input', inputView);
 bindBankInputs();
+let studyStatus = 'idle';
+$('externalTest').addEventListener('toggle', async () => {
+  if (!$('externalTest').open || studyStatus !== 'idle') return;
+  studyStatus = 'loading';
+  try {
+    renderStress(await get('nbp-study.json?v=q2.4'));
+    studyStatus = 'ready';
+  } catch {
+    text(
+      'stressResult',
+      '外部日价检验暂时无法读取，收起后可重试。雷达成绩不受影响。',
+    );
+    studyStatus = 'idle';
+  }
+});
 void refresh();
 setInterval(() => {
   if (!document.hidden) void refresh();
