@@ -21,6 +21,7 @@ import {
   MODEL,
 } from '../mirror-site/daily.mjs';
 import { checkBundle, splitHistory } from '../mirror-site/daily-view.mjs';
+import { missedMoves } from '../mirror-site/outcomes.mjs';
 import { NEWS_RULE, newsSnapshot } from '../mirror-site/news.mjs';
 import {
   RATE_RULE,
@@ -216,6 +217,8 @@ export function report(d, h, q) {
   const metrics = (rows) => ({
     stats: dailyStats(rows),
     brier: probabilityScores(rows),
+    up: missedMoves(rows, '涨'),
+    down: missedMoves(rows, '跌'),
     long: longEvidence(rows, h),
   });
   return {

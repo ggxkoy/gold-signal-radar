@@ -17,7 +17,7 @@ import {
   renderStress,
   tickDaily,
   bindBankInputs,
-} from './daily-view.mjs?v=q2.4';
+} from './daily-view.mjs?v=q2.5';
 import { fetchMarket, newer, validFX } from './market.mjs';
 
 const $ = (id) => document.getElementById(id);

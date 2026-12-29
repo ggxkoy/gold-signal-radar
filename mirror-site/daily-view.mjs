@@ -1,5 +1,6 @@
 import { DAY, HOUR, VERSION } from './quant-engine.mjs';
 import { attribution, rateSnapshot, compareDriver } from './drivers.mjs';
+import { missedMove, missedMoves } from './outcomes.mjs';
 import {
   MODEL,
   CLASSES,
@@ -256,6 +257,10 @@ function compare(m) {
   }
 }
 export function filteredRows(rows, filter) {
+  if (filter === 'missedUp' || filter === 'missedDown')
+    return rows.filter((r) =>
+      missedMove(r, filter === 'missedUp' ? '涨' : '跌'),
+    );
   return rows.filter((r) =>
     filter === 'calls'
       ? r.direction !== '观望'
@@ -385,6 +390,32 @@ function download(rows, trial) {
   a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
+export function recallText(rows, side) {
+  const r = missedMoves(rows, side);
+  const text = '实际' + side + '满 3.8 元/克';
+  if (!r.actual) return '本组暂无' + text + '的核对结果。';
+  return (
+    text +
+    '的 ' +
+    r.actual +
+    ' 次中，报对 ' +
+    r.hit +
+    ' 次（' +
+    rate(r.recall) +
+    '），漏报 ' +
+    r.misses +
+    ' 次。' +
+    (r.misses
+      ? '其中 ' +
+        r.opposite +
+        ' 次报反，' +
+        r.abstained +
+        ' 次观望' +
+        (r.insufficient ? '（含 ' + r.insufficient + ' 次样本不足）' : '') +
+        '。'
+      : '')
+  );
+}
 function renderStats(view, trial) {
   const rows = trial ? view.trial : view.live,
     m = dailyStats(rows),
@@ -399,9 +430,11 @@ function renderStats(view, trial) {
   set(
     'forwardSummary',
     (view.start ? short(view.start) + ' 启用' : '等待后台启用') +
-      ' · 上线后 ' +
+      ' · 上线后观察 ' +
+      live.observations +
+      ' 次，报涨跌 ' +
       live.issued +
-      ' 次预测，已核对 ' +
+      ' 次，已核对 ' +
       live.settled +
       ' 次',
   );
@@ -431,6 +464,8 @@ function renderStats(view, trial) {
   set('dailyMissing', m.missing + ' 次');
   set('dailyWaiting', '另有 ' + m.waiting + ' 次待核对');
   set('dailyVerdict', verdict(m));
+  set('missedUp', recallText(rows, '涨'));
+  set('missedDown', recallText(rows, '跌'));
   compare(m);
   set('detailTitle', '逐笔核对 · ' + hint(rows.length ? m.observations : 0));
   const costs = longEvidence(rows, view.history);
@@ -487,6 +522,18 @@ function renderStats(view, trial) {
   );
   const selected = () => filteredRows(rows, el('recordFilter').value);
   el('recordFilter').onchange = () => ledger(selected());
+  for (const side of ['missedUp', 'missedDown']) {
+    const button = el(side + 'Button');
+    button.disabled = !filteredRows(rows, side).length;
+    button.onclick = () => {
+      el('recordFilter').value = side;
+      ledger(selected());
+      el('records').open = true;
+      el('dailyLedger').scrollTop = 0;
+      el('detailTitle').focus({ preventScroll: true });
+      el('records').scrollIntoView({ block: 'start' });
+    };
+  }
   el('downloadRows').onclick = () => download(selected(), trial);
   ledger(selected());
 }

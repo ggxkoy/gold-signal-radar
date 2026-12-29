@@ -173,6 +173,20 @@
           </table>
         </div>
         <p id="samplingQuality" class="notice"></p>
+        <details>
+          <summary>涨跌满 3.8 元的日子，雷达漏掉了几次？</summary>
+          <p id="missedUp"></p>
+          <button id="missedUpButton" type="button" disabled>
+            查看漏报的上涨
+          </button>
+          <p id="missedDown"></p>
+          <button id="missedDownButton" type="button" disabled>
+            查看漏报的下跌
+          </button>
+          <p class="meta">
+            上面的命中率回答“报了方向，有几次说对”。这里从实际结果往回看，包含当时观望或样本不足的日期。没拿到核对价的日期不计入。
+          </p>
+        </details>
         <details id="externalTest">
           <summary>换一段行情，结果还稳定吗？</summary>
           <p class="meta">外部日价检验 · 不计入雷达成绩</p>
@@ -213,7 +227,7 @@
             >。此检验不推算成交收益，不用于拟合参数。
           </p>
         </details>
-        <details>
+        <details id="records">
           <summary id="detailTitle">逐笔核对</summary>
           <div class="record-tools">
             <label for="recordFilter">筛选记录</label
@@ -221,6 +235,8 @@
               <option value="all">全部观察</option>
               <option value="calls">只看涨跌预测</option>
               <option value="wrong">预测未中</option>
+              <option value="missedUp">漏报的上涨</option>
+              <option value="missedDown">漏报的下跌</option>
               <option value="missing">缺失报价</option>
               <option value="pass">观望</option></select
             ><button type="button" id="downloadRows">导出 CSV</button>
@@ -586,6 +602,6 @@
         </p>
       </footer>
     </main>
-    <script type="module" src="app.js?v=q2.4"></script>
+    <script type="module" src="app.js?v=q2.5"></script>
   </body>
 </html>
