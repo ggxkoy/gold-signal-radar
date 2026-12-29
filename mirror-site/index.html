@@ -509,7 +509,8 @@
             <div id="feedDetails"></div>
           </details>
           <p class="notice">
-            公开新闻关键词提供辅助线索。语义复杂或未命中时观望；这里的多空票数不是上涨概率。
+            标题中提问、否定、指向不明或方向冲突时尽量观望。多空票数仅作线索，单一来源可能有偏差。Q1
+            原有评分单独保留。
           </p>
         </article>
       </section>
@@ -519,6 +520,10 @@
           <span id="dataTime" class="meta"></span>
         </div>
         <div id="newsList" class="news-grid"></div>
+        <details id="moreNews" hidden>
+          <summary>其余相关新闻</summary>
+          <div id="extraNews" class="news-grid"></div>
+        </details>
       </section>
       <footer>
         <p>
@@ -541,6 +546,6 @@
         </p>
       </footer>
     </main>
-    <script type="module" src="app.js?v=q2.2"></script>
+    <script type="module" src="app.js?v=q2.3"></script>
   </body>
 </html>

@@ -5,13 +5,12 @@ import {
   DAY,
   entrySignal,
   replay,
-  analyseNews,
-  newsSnapshot,
   forecastMetrics,
   auditLegacy,
   isFresh,
 } from './quant-engine.mjs';
 import { MODEL, auditPaper, q1Diagnostics } from './daily.mjs';
+import { analyseNews, newsSnapshot } from './news.mjs';
 import {
   checkBundle,
   renderDaily,
@@ -377,7 +376,8 @@ function newsView() {
   }
   const box = $('newsList');
   box.replaceChildren();
-  for (const n of data.items.slice(0, 8)) {
+  $('extraNews').replaceChildren();
+  for (const n of data.items) {
     if (!/^https?:\/\//i.test(n.link)) continue;
     const a = document.createElement('a'),
       badge = document.createElement('span'),
@@ -393,9 +393,11 @@ function newsView() {
     meta.className = 'news-meta';
     meta.textContent = `${n.source} · ${time(Date.parse(n.publishedAt))}`;
     a.append(badge, title, meta);
-    box.append(a);
+    if (box.childElementCount < 8) box.append(a);
+    else $('extraNews').append(a);
   }
   if (!box.children.length) box.textContent = '暂无近期有效新闻。';
+  $('moreNews').hidden = !$('extraNews').childElementCount;
 }
 function inputView() {
   const value = $('newsInput').value,

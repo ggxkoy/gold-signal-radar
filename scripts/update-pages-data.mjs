@@ -18,8 +18,8 @@ import {
   advanceForecasts,
   forecastMetrics,
   auditLegacy,
-  newsSnapshot,
 } from '../mirror-site/quant-engine.mjs';
+import { newsSnapshot } from '../mirror-site/news.mjs';
 
 async function request(url) {
   const r = await fetch(url, {
@@ -38,7 +38,16 @@ const FEEDS = [
   ['MarketWatch', 'https://www.marketwatch.com/rss/topstories'],
   ['WSJ Markets', 'https://feeds.a.dj.com/rss/RSSMarketsMain.xml'],
   ['Investing.com', 'https://www.investing.com/rss/news_285.rss'],
+  ['ActionForex.com', 'https://www.actionforex.com/feed/'],
+  ['ECB', 'https://www.ecb.europa.eu/rss/press.html'],
 ];
+const q1Sources = new Set([
+  'Federal Reserve',
+  'FXStreet',
+  'MarketWatch',
+  'WSJ Markets',
+  'Investing.com',
+]);
 const relevant =
   /\b(?:gold|bullion|xau|fed|dollar|inflation|war|recession)\b|federal reserve|rate cut|rate hike|interest rate|yields?|central bank|geopolit|conflict|sanction|黄金|美联储|利率|美元|央行/iu;
 const decode = (x) =>
@@ -136,10 +145,10 @@ export async function news() {
         x.publishedAt = new Date(t).toISOString();
         return true;
       })
-      .sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt))
-      .slice(0, 24);
+      .sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt));
   return {
-    items,
+    items: items.slice(0, 40),
+    original: items.filter((item) => q1Sources.has(item.source)).slice(0, 24),
     sources,
     recent: sources.filter((x) => x.recent > 0).length,
     availableFeeds: fetched.filter((x) => x.status === 'fulfilled').length,
@@ -219,7 +228,8 @@ export async function runUpdate(base, { offline = false } = {}) {
     quant.forecasts = advanceForecasts(
       quant.forecasts,
       history,
-      feed.items,
+      feed.original ??
+        feed.items.filter((item) => q1Sources.has(item.source)).slice(0, 24),
       now,
     );
   const postStart = history.filter((p) => p.capturedAt >= quant.startedAt);
@@ -229,7 +239,10 @@ export async function runUpdate(base, { offline = false } = {}) {
   const snapshot = newsSnapshot(feed.items, now);
   quant.daily = advanceDaily(quant.daily, history, now, received, snapshot);
   const call = quant.daily.rows.at(-1);
-  if (call?.at === now && received) call.yieldSignal = rateSnapshot(rates, now);
+  if (call?.at === now && received) {
+    call.yieldSignal = rateSnapshot(rates, now);
+    call.news.rule = snapshot.rule;
+  }
   const output = {
     ...old,
     updatedAt: new Date(now).toISOString(),
@@ -244,6 +257,7 @@ export async function runUpdate(base, { offline = false } = {}) {
       available: feed.availableFeeds,
       total: feed.totalFeeds,
       matched: snapshot.items.length,
+      rule: snapshot.rule,
       recent: feed.recent ?? 0,
       sources: feed.sources ?? [],
     },

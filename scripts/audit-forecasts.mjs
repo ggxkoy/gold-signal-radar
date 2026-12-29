@@ -21,6 +21,7 @@ import {
   MODEL,
 } from '../mirror-site/daily.mjs';
 import { checkBundle, splitHistory } from '../mirror-site/daily-view.mjs';
+import { NEWS_RULE, newsSnapshot } from '../mirror-site/news.mjs';
 import {
   RATE_RULE,
   rateSnapshot,
@@ -145,6 +146,18 @@ export function validateBundle(d, h, q) {
     );
     q.daily.rows.forEach((r, i) => {
       const { news, yieldSignal, ...record } = r;
+      if (news?.rule) {
+        assert.equal(news.rule, NEWS_RULE);
+        if (r.at === q.updatedAt) {
+          const snap = newsSnapshot(d.items, r.at);
+          assert.deepEqual(news, {
+            rule: NEWS_RULE,
+            sources: snap.sources,
+            count: snap.items.length,
+            score: snap.score,
+          });
+        }
+      }
       if (yieldSignal) {
         const y = yieldSignal;
         assert.equal(y.rule, RATE_RULE);

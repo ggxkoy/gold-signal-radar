@@ -179,15 +179,28 @@ test('RSS source checks separate old headlines, valid titles, unreadable and fai
     if (url.includes('marketwatch'))
       return new Response(rss(jan, 'Company reports new products'));
     if (url.includes('dj.com')) return new Response('not a feed');
+    if (url.includes('actionforex'))
+      return new Response(rss(jan, 'Gold moves'));
+    if (url.includes('ecb.europa.eu'))
+      return new Response(rss(jan - 4 * DAY, 'ECB updates rates'));
     return new Response('no access', { status: 403 });
   });
   const f = await news();
   assert.deepEqual(
     f.sources.map((s) => s.state),
-    ['近 48 小时无更新', '有相关标题', '无相关标题', '无可读条目', '请求失败'],
+    [
+      '近 48 小时无更新',
+      '有相关标题',
+      '无相关标题',
+      '无可读条目',
+      '请求失败',
+      '有相关标题',
+      '近 48 小时无更新',
+    ],
   );
-  assert.equal(f.availableFeeds, 4);
-  assert.equal(f.recent, 2);
-  assert.equal(f.items.length, 1);
-  assert.equal(f.items[0].title, 'Dollar falls');
+  assert.equal(f.availableFeeds, 6);
+  assert.equal(f.recent, 3);
+  assert.equal(f.items.length, 2);
+  assert.equal(f.original.length, 1);
+  assert.equal(f.original[0].title, 'Dollar falls');
 });
